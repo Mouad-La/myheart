@@ -1,0 +1,189 @@
+version: "3.9"
+
+services:
+  patient-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: patientdb
+      POSTGRES_USER: patientuser
+      POSTGRES_PASSWORD: patientpass
+    volumes:
+      - patient-data:/var/lib/postgresql/data
+    networks:
+      - myheart-net
+
+  appointment-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: appointmentdb
+      POSTGRES_USER: appointmentuser
+      POSTGRES_PASSWORD: appointmentpass
+    volumes:
+      - appointment-data:/var/lib/postgresql/data
+    networks:
+      - myheart-net
+
+  billing-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: billingdb
+      POSTGRES_USER: billinguser
+      POSTGRES_PASSWORD: billingpass
+    volumes:
+      - billing-data:/var/lib/postgresql/data
+    networks:
+      - myheart-net
+
+  prescription-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: prescriptiondb
+      POSTGRES_USER: prescriptionuser
+      POSTGRES_PASSWORD: prescriptionpass
+    volumes:
+      - prescription-data:/var/lib/postgresql/data
+    networks:
+      - myheart-net
+
+  pharmacy-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: pharmacydb
+      POSTGRES_USER: pharmacyuser
+      POSTGRES_PASSWORD: pharmacypass
+    volumes:
+      - pharmacy-data:/var/lib/postgresql/data
+    networks:
+      - myheart-net
+
+  lab-mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_DATABASE: myheart_lab
+    volumes:
+      - lab-mongo-data:/data/db
+      - lab-uploads:/data/lab_uploads
+    networks:
+      - myheart-net
+
+  patient-service:
+    build: ./services/patient-service
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://patient-db:5432/patientdb
+      DB_USERNAME: patientuser
+      DB_PASSWORD: patientpass
+    depends_on:
+      - patient-db
+    networks:
+      - myheart-net
+
+  appointment-service:
+    build: ./services/appointment-service
+    environment:
+      PORT: 8082
+      DB_HOST: appointment-db
+      DB_PORT: 5432
+      DB_NAME: appointmentdb
+      DB_USERNAME: appointmentuser
+      DB_PASSWORD: appointmentpass
+      BILLING_SERVICE_URL: http://billing-service:8083
+    depends_on:
+      - appointment-db
+      - billing-service
+    networks:
+      - myheart-net
+
+  billing-service:
+    build: ./services/billing-service
+    environment:
+      SERVER_PORT: 8083
+      DB_URL: jdbc:postgresql://billing-db:5432/billingdb
+      DB_USERNAME: billinguser
+      DB_PASSWORD: billingpass
+    depends_on:
+      - billing-db
+    networks:
+      - myheart-net
+
+  prescription-service:
+    build: ./services/prescription-service
+    environment:
+      SERVER_PORT: 8084
+      DB_URL: jdbc:postgresql://prescription-db:5432/prescriptiondb
+      DB_USERNAME: prescriptionuser
+      DB_PASSWORD: prescriptionpass
+    depends_on:
+      - prescription-db
+    networks:
+      - myheart-net
+
+  pharmacy-service:
+    build: ./services/pharmacy-service
+    environment:
+      SERVER_PORT: 8086
+      DB_URL: jdbc:postgresql://pharmacy-db:5432/pharmacydb
+      DB_USERNAME: pharmacyuser
+      DB_PASSWORD: pharmacypass
+    depends_on:
+      - pharmacy-db
+    networks:
+      - myheart-net
+
+  lab-service:
+    build: ./services/lab-service
+    environment:
+      LAB_MONGO_URL: mongodb://lab-mongo:27017
+      LAB_MONGO_DB: myheart_lab
+    volumes:
+      - lab-uploads:/data/lab_uploads
+    depends_on:
+      - lab-mongo
+    networks:
+      - myheart-net
+
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      PORT: 8080
+      JWT_SECRET: supersecretjwt
+      PATIENT_SERVICE_URL: http://patient-service:8081
+      APPOINTMENT_SERVICE_URL: http://appointment-service:8082
+      BILLING_SERVICE_URL: http://billing-service:8083
+      PRESCRIPTION_SERVICE_URL: http://prescription-service:8084
+      LAB_SERVICE_URL: http://lab-service:8085
+      PHARMACY_SERVICE_URL: http://pharmacy-service:8086
+    depends_on:
+      - patient-service
+      - appointment-service
+      - billing-service
+      - prescription-service
+      - lab-service
+      - pharmacy-service
+    ports:
+      - "8080:8080"
+    networks:
+      - myheart-net
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - api-gateway
+    ports:
+      - "3000:80"
+    networks:
+      - myheart-net
+
+volumes:
+  patient-data:
+  appointment-data:
+  billing-data:
+  prescription-data:
+  pharmacy-data:
+  lab-mongo-data:
+  lab-uploads:
+
+networks:
+  myheart-net:
+    driver: bridge
+
